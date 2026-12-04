@@ -117,6 +117,31 @@ Hello world body.
           (should (equal (denote-sync--cache-read 'google-docs "doc-456") "cached markdown text")))
       (delete-directory denote-sync-cache-directory t))))
 
+(ert-deftest test-denote-sync/get-backend-requires-declared-feature ()
+  "`denote-sync-get-backend' loads the feature the backend declares."
+  (let ((denote-sync-backends
+         (list (cons 'lazy (denote-sync-backend-create
+                            :name 'lazy :feature 'denote-sync-lazy-fixture))
+               (cons 'plain (denote-sync-backend-create :name 'plain))))
+        required)
+    (cl-letf (((symbol-function 'require)
+               (lambda (feature &rest _) (push feature required) feature)))
+      (should (eq (denote-sync-backend-name (denote-sync-get-backend 'lazy)) 'lazy))
+      (should (equal required '(denote-sync-lazy-fixture)))
+      (setq required nil)
+      (denote-sync-get-backend 'plain)
+      (should-not required))))
+
+(ert-deftest test-denote-sync/get-backend-builtins-declare-features ()
+  "Each built-in backend names the library that defines its functions."
+  (should (equal (mapcar (lambda (b) (denote-sync-backend-feature (cdr b)))
+                         denote-sync-backends)
+                 '(denote-sync-gdocs denote-sync-notion denote-sync-silo))))
+
+(ert-deftest test-denote-sync/get-backend-unknown-signals-error ()
+  "An unregistered backend name is an error."
+  (should-error (denote-sync-get-backend 'no-such-backend)))
+
 (ert-deftest test-denote-sync/detect-backend-from-id ()
   "Target backend is inferred from known URL shapes."
   (let ((notion-b (denote-sync-backend-create :name 'notion))

@@ -34,6 +34,7 @@
   "Protocol structure defining a `denote-sync' backend."
   name                  ; symbol, e.g. 'notion, 'google-docs
   frontmatter-prefix    ; string, e.g. "notion", "gdoc"; keys are sync-PREFIX-FIELD
+  feature               ; (optional) feature providing the backend's functions, loaded on demand
   create-fn             ; (file parent content) -> plist (:id ... :url ... :edited-time ... [:created-time ...])
   update-fn             ; (file id content force) -> plist (:id ... :url ... :edited-time ...)
   fetch-remote-fn       ; (id &optional fetch-body-p) -> plist (:id ... :edited-time ... [:body ...])
@@ -98,6 +99,7 @@
   `((google-docs . ,(denote-sync-backend-create
                      :name 'google-docs
                      :frontmatter-prefix "gdoc"
+                     :feature 'denote-sync-gdocs
                      :create-fn #'denote-sync-gdocs--create
                      :update-fn #'denote-sync-gdocs--update
                      :fetch-remote-fn #'denote-sync-gdocs--fetch-remote
@@ -114,6 +116,7 @@
     (notion . ,(denote-sync-backend-create
                 :name 'notion
                 :frontmatter-prefix "notion"
+                :feature 'denote-sync-notion
                 :create-fn #'denote-sync-notion--create
                 :update-fn #'denote-sync-notion--update
                 :fetch-remote-fn #'denote-sync-notion--fetch-remote
@@ -130,6 +133,7 @@
     (silo . ,(denote-sync-backend-create
               :name 'silo
               :frontmatter-prefix "silo"
+              :feature 'denote-sync-silo
               :create-fn #'denote-sync-silo--create
               :update-fn #'denote-sync-silo--update
               :fetch-remote-fn #'denote-sync-silo--fetch-remote
@@ -151,13 +155,13 @@
   (setf (alist-get (denote-sync-backend-name backend) denote-sync-backends) backend))
 
 (defun denote-sync-get-backend (name)
-  "Return backend registered under symbol NAME, or signal an error."
-  (pcase name
-    ('google-docs (require 'denote-sync-gdocs nil t))
-    ('notion (require 'denote-sync-notion nil t))
-    ('silo (require 'denote-sync-silo nil t)))
-  (or (alist-get name denote-sync-backends)
-      (error "Unknown sync backend: %s" name)))
+  "Return backend registered under symbol NAME, loading its feature.
+Signal an error if NAME is not registered."
+  (let ((backend (or (alist-get name denote-sync-backends)
+                     (error "Unknown sync backend: %s" name))))
+    (when-let* ((feature (denote-sync-backend-feature backend)))
+      (require feature nil t))
+    backend))
 
 (defun denote-sync-registered-backends ()
   "Return list of all registered `denote-sync-backend' instances."
