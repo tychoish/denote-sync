@@ -576,6 +576,29 @@ never mistaken for the database id."
   (should-not (denote-sync-notion--parse-parent-arg "")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Parent picker loads the backend lazily
+
+(ert-deftest test-denote-notion/select-parent-loads-backend-on-demand ()
+  "The parent picker works before `denote-sync-notion' has been loaded.
+The backend table only stores function symbols, so the picker must
+load the backend rather than calling an unbound formatter."
+  (let ((denote-sync-parent-registry '(("P1" notion (database . "abc-123"))))
+        (fn (symbol-function 'denote-sync-notion--parent-arg))
+        (features-before features))
+    (unwind-protect
+        (progn
+          (fmakunbound 'denote-sync-notion--parent-arg)
+          (setq features (delq 'denote-sync-notion (copy-sequence features)))
+          (cl-letf (((symbol-function 'annotated-completing-read)
+                     (lambda (table &rest _)
+                       (should (string-match-p "abc-123" (cdr (car table))))
+                       "P1")))
+            (should (equal (car (denote-sync--acr-select-parent)) "P1"))))
+      (unless (fboundp 'denote-sync-notion--parent-arg)
+        (fset 'denote-sync-notion--parent-arg fn))
+      (setq features features-before))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; denote-sync-notion--resolve-data-source
 ;;
 ;; A pasted full-page database URL's id is the *database* id, not the

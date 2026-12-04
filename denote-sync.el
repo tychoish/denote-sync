@@ -871,7 +871,7 @@ If BACKEND-FILTER is non-nil, only show entries for that backend."
       (let* ((name (car entry))
              (bname (cadr entry))
              (pdata (cddr entry))
-             (b (alist-get bname denote-sync-backends))
+             (b (ignore-errors (denote-sync-get-backend bname)))
              (p-str (if (and b (denote-sync-backend-format-parent-fn b))
                         (funcall (denote-sync-backend-format-parent-fn b) (car pdata))
                       (format "%S" (car pdata)))))
