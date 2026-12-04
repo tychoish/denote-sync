@@ -182,6 +182,11 @@
   :type 'symbol
   :group 'denote-sync)
 
+(defun denote-sync--default-backend ()
+  "Return the loaded `denote-sync-default-backend', or nil if unset or unknown."
+  (and denote-sync-default-backend
+       (ignore-errors (denote-sync-get-backend denote-sync-default-backend))))
+
 (defcustom denote-sync-default-parent nil
   "Default parent target used when pushing an untracked note.
 Can be an entry name in `denote-sync-parent-registry', or a cons of
@@ -904,9 +909,7 @@ Honors `denote-sync-default-parent' and `denote-sync-parent-registry'."
         (cons (denote-sync-get-backend (car denote-sync-default-parent))
               (cdr denote-sync-default-parent))
       (let ((b (or backend
-                   (and (boundp 'denote-sync-default-backend)
-                        denote-sync-default-backend
-                        (alist-get denote-sync-default-backend denote-sync-backends))
+                   (denote-sync--default-backend)
                    (car (denote-sync-registered-backends))
                    (denote-sync-get-backend 'notion))))
         (cons b denote-sync-default-parent))))
@@ -1123,10 +1126,7 @@ overwriting; FORCE (prefix argument) refreshes regardless."
                     (let ((registered (denote-sync-registered-backends)))
                       (cond
                        ((= (length registered) 1) (car registered))
-                       ((and (boundp 'denote-sync-default-backend)
-                             denote-sync-default-backend
-                             (alist-get denote-sync-default-backend denote-sync-backends))
-                        (alist-get denote-sync-default-backend denote-sync-backends))
+                       ((denote-sync--default-backend))
                        (noninteractive (car registered))
                        (t
                         (let ((choice (completing-read
@@ -1342,11 +1342,8 @@ overwriting; FORCE (prefix argument) refreshes regardless."
   (interactive)
   (let* ((b (if backend
                 (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (if (and (boundp 'denote-sync-default-backend)
-                       denote-sync-default-backend
-                       (alist-get denote-sync-default-backend denote-sync-backends))
-                  (denote-sync-get-backend denote-sync-default-backend)
-                (car (denote-sync-registered-backends))))))
+              (or (denote-sync--default-backend)
+                  (car (denote-sync-registered-backends))))))
     (when b
       (let* ((name (format "%s: tracked" (denote-sync-backend-name b)))
              (p (denote-sync-backend-frontmatter-prefix b))
@@ -1360,11 +1357,8 @@ overwriting; FORCE (prefix argument) refreshes regardless."
   (interactive)
   (let* ((b (if backend
                 (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (if (and (boundp 'denote-sync-default-backend)
-                       denote-sync-default-backend
-                       (alist-get denote-sync-default-backend denote-sync-backends))
-                  (denote-sync-get-backend denote-sync-default-backend)
-                (car (denote-sync-registered-backends))))))
+              (or (denote-sync--default-backend)
+                  (car (denote-sync-registered-backends))))))
     (when b
       (let* ((name (format "%s: conflicts" (denote-sync-backend-name b)))
              (ids (seq-keep (lambda (file)
@@ -1386,11 +1380,8 @@ overwriting; FORCE (prefix argument) refreshes regardless."
   (interactive)
   (let* ((b (if backend
                 (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (if (and (boundp 'denote-sync-default-backend)
-                       denote-sync-default-backend
-                       (alist-get denote-sync-default-backend denote-sync-backends))
-                  (denote-sync-get-backend denote-sync-default-backend)
-                (car (denote-sync-registered-backends))))))
+              (or (denote-sync--default-backend)
+                  (car (denote-sync-registered-backends))))))
     (when b
       (let* ((name (format "%s: remote-updated" (denote-sync-backend-name b)))
              (p (denote-sync-backend-frontmatter-prefix b))

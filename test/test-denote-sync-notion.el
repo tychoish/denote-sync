@@ -598,6 +598,16 @@ load the backend rather than calling an unbound formatter."
         (fset 'denote-sync-notion--parent-arg fn))
       (setq features features-before))))
 
+(ert-deftest test-denote-notion/default-backend-nil-when-unset-or-unknown ()
+  "`denote-sync--default-backend' returns nil rather than signalling."
+  (let ((denote-sync-default-backend nil))
+    (should-not (denote-sync--default-backend)))
+  (let ((denote-sync-default-backend 'no-such-backend))
+    (should-not (denote-sync--default-backend)))
+  (let ((denote-sync-default-backend 'notion))
+    (should (eq (denote-sync-backend-name (denote-sync--default-backend))
+                'notion))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; denote-sync-notion--resolve-data-source
 ;;
