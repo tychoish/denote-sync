@@ -142,6 +142,27 @@ Hello world body.
   "An unregistered backend name is an error."
   (should-error (denote-sync-get-backend 'no-such-backend)))
 
+(ert-deftest test-denote-sync/dash-view-resolves-backend-argument ()
+  "The shared view helper accepts a struct, a name, or nil for the default."
+  (let* ((b (denote-sync-backend-create :name 'fake :frontmatter-prefix "fake"))
+         (denote-sync-backends (list (cons 'fake b)))
+         (denote-sync-default-backend 'fake)
+         names setups)
+    (cl-letf (((symbol-function 'denote-sync--dash-register-view)
+               (lambda (name regex) (push (cons name regex) names)))
+              ((symbol-function 'denote-dash-open-view) #'ignore))
+      (dolist (arg (list b 'fake nil))
+        (denote-sync--dash-view arg "lbl" (lambda (bk) (should (eq bk b)) "re")
+                                (lambda (bk) (push bk setups))))
+      (should (equal names '(("fake: lbl" . "re") ("fake: lbl" . "re")
+                             ("fake: lbl" . "re"))))
+      (should (equal setups (list b b b)))
+      (setq names nil)
+      (let ((denote-sync-backends nil)
+            (denote-sync-default-backend nil))
+        (should-not (denote-sync--dash-view nil "lbl" (lambda (_) "re")))
+        (should-not names)))))
+
 (ert-deftest test-denote-sync/detect-backend-from-id ()
   "Target backend is inferred from known URL shapes."
   (let ((notion-b (denote-sync-backend-create :name 'notion))

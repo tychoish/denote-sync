@@ -1340,65 +1340,71 @@ overwriting; FORCE (prefix argument) refreshes regardless."
               (seq-remove (lambda (v) (equal (denote-dash-view-name v) name))
                           denote-dash-saved-views))))
 
+;; Each view command resolves BACKEND the same way, registers a saved view
+;; whose grep filter comes from a backend-specific function, and opens it.
+
+(defun denote-sync--dash-view (backend label regex-fn &optional setup-fn)
+  "Register and open the `denote-dash' view \"BACKEND-NAME: LABEL\".
+BACKEND is a backend struct, a backend name, or nil for the default.
+REGEX-FN is called with the backend and returns the view's grep filter.
+SETUP-FN, if non-nil, is called with the backend after registering and
+before the view opens."
+  (when-let* ((b (cond ((null backend)
+                        (or (denote-sync--default-backend)
+                            (car (denote-sync-registered-backends))))
+                       ((symbolp backend) (denote-sync-get-backend backend))
+                       (t backend))))
+    (let ((name (format "%s: %s" (denote-sync-backend-name b) label)))
+      (denote-sync--dash-register-view name (funcall regex-fn b))
+      (when setup-fn (funcall setup-fn b))
+      (denote-dash-open-view name))))
+
 ;;;###autoload
 (defun denote-sync-dash-view-tracked (&optional backend)
-  "Register and open a `denote-dash' saved view for notes tracked by BACKEND (or default)."
+  "Open a `denote-dash' view of notes tracked by BACKEND (or default)."
   (interactive)
-  (let* ((b (if backend
-                (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (or (denote-sync--default-backend)
-                  (car (denote-sync-registered-backends))))))
-    (when b
-      (let* ((name (format "%s: tracked" (denote-sync-backend-name b)))
-             (p (denote-sync-backend-frontmatter-prefix b))
-             (regex (denote-sync--frontmatter-nonempty-value-regexp (denote-sync--prop-key p "id"))))
-        (denote-sync--dash-register-view name regex)
-        (denote-dash-open-view name)))))
+  (denote-sync--dash-view
+   backend "tracked"
+   (lambda (b)
+     (denote-sync--frontmatter-nonempty-value-regexp
+      (denote-sync--prop-key (denote-sync-backend-frontmatter-prefix b) "id")))))
 
 ;;;###autoload
 (defun denote-sync-dash-view-conflicts (&optional backend)
-  "Register and open a `denote-dash' saved view for conflicted notes under BACKEND (or default)."
+  "Open a `denote-dash' view of conflicted notes under BACKEND (or default)."
   (interactive)
-  (let* ((b (if backend
-                (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (or (denote-sync--default-backend)
-                  (car (denote-sync-registered-backends))))))
-    (when b
-      (let* ((name (format "%s: conflicts" (denote-sync-backend-name b)))
-             (ids (seq-keep (lambda (file)
-                              (when (denote-sync--get-conflict file b)
-                                (denote-retrieve-filename-identifier file)))
-                            (seq-filter (lambda (f) (denote-sync-tracked-p f b))
-                                        (denote-directory-files))))
-             ;; conflicts are derived, not stored: match the conflicted notes by id
-             (regex (if ids
-                        (format "^\\(?:#\\+\\)?identifier:[ \t]*\"?\\(?:%s\\)"
-                                (mapconcat #'regexp-quote ids "\\|"))
-                      "\\`\\'")))
-        (denote-sync--dash-register-view name regex)
-        (denote-dash-open-view name)))))
+  (denote-sync--dash-view
+   backend "conflicts"
+   (lambda (b)
+     ;; conflicts are derived, not stored: match the conflicted notes by id
+     (let ((ids (seq-keep (lambda (file)
+                            (when (denote-sync--get-conflict file b)
+                              (denote-retrieve-filename-identifier file)))
+                          (seq-filter (lambda (f) (denote-sync-tracked-p f b))
+                                      (denote-directory-files)))))
+       (if ids
+           (format "^\\(?:#\\+\\)?identifier:[ \t]*\"?\\(?:%s\\)"
+                   (mapconcat #'regexp-quote ids "\\|"))
+         "\\`\\'")))))
 
 ;;;###autoload
 (defun denote-sync-dash-view-remote-updated (&optional backend)
-  "Register and open a `denote-dash' saved view for remote-updated notes under BACKEND (or default)."
+  "Open a `denote-dash' view of remote-updated notes under BACKEND (or default)."
   (interactive)
-  (let* ((b (if backend
-                (if (symbolp backend) (denote-sync-get-backend backend) backend)
-              (or (denote-sync--default-backend)
-                  (car (denote-sync-registered-backends))))))
-    (when b
-      (let* ((name (format "%s: remote-updated" (denote-sync-backend-name b)))
-             (p (denote-sync-backend-frontmatter-prefix b))
-             (regex (format "^\\(?:#\\+\\)?%s:[ \t]*t[ \t]*$"
-                            (denote-sync--legacy-alternation (denote-sync--prop-key p "remote-dirty")))))
-        (denote-sync--dash-register-view name regex)
-        (dolist (file (denote-directory-files))
-          (when (denote-sync-tracked-p file b)
-            (if (and (eq (denote-sync-backend-name b) 'notion)
-                     (fboundp 'denote-notion--refresh-remote-dirty-marker-async))
-                (denote-notion--refresh-remote-dirty-marker-async file #'ignore)
-              (denote-sync--refresh-remote-dirty-marker-async file b #'ignore))))
-        (denote-dash-open-view name)))))
+  (denote-sync--dash-view
+   backend "remote-updated"
+   (lambda (b)
+     (format "^\\(?:#\\+\\)?%s:[ \t]*t[ \t]*$"
+             (denote-sync--legacy-alternation
+              (denote-sync--prop-key (denote-sync-backend-frontmatter-prefix b)
+                                     "remote-dirty"))))
+   (lambda (b)
+     (dolist (file (denote-directory-files))
+       (when (denote-sync-tracked-p file b)
+         (if (and (eq (denote-sync-backend-name b) 'notion)
+                  (fboundp 'denote-notion--refresh-remote-dirty-marker-async))
+             (denote-notion--refresh-remote-dirty-marker-async file #'ignore)
+           (denote-sync--refresh-remote-dirty-marker-async file b #'ignore)))))))
 
 (provide 'denote-sync)
 ;;; denote-sync.el ends here
