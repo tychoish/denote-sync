@@ -154,14 +154,18 @@
   "Register BACKEND in `denote-sync-backends'."
   (setf (alist-get (denote-sync-backend-name backend) denote-sync-backends) backend))
 
+(defun denote-sync--ensure-backend-loaded (backend)
+  "Load BACKEND's feature if declared and return BACKEND."
+  (when-let* ((feature (denote-sync-backend-feature backend)))
+    (require feature))
+  backend)
+
 (defun denote-sync-get-backend (name)
   "Return backend registered under symbol NAME, loading its feature.
 Signal an error if NAME is not registered."
   (let ((backend (or (alist-get name denote-sync-backends)
                      (error "Unknown sync backend: %s" name))))
-    (when-let* ((feature (denote-sync-backend-feature backend)))
-      (require feature nil t))
-    backend))
+    (denote-sync--ensure-backend-loaded backend)))
 
 (defun denote-sync-registered-backends ()
   "Return list of all registered `denote-sync-backend' instances."
@@ -431,9 +435,9 @@ If BACKEND is nil, searches across all registered backends."
   "Infer the target backend from ID-OR-URL, or nil."
   (cond
    ((string-match-p "notion\\.\\(so\\|site\\)" id-or-url)
-    (alist-get 'notion denote-sync-backends))
+    (denote-sync-get-backend 'notion))
    ((string-match-p "docs\\.google\\.com" id-or-url)
-    (alist-get 'google-docs denote-sync-backends))
+    (denote-sync-get-backend 'google-docs))
    (t nil)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -744,6 +748,7 @@ save as the sync hash and edited time."
   (unless (denote-sync-tracked-p file backend)
     (user-error "File is not tracked by backend %s: %s"
                 (denote-sync-backend-name backend) file))
+  (denote-sync--ensure-backend-loaded backend)
   (let* ((id (denote-sync--get-id file backend))
          (stored-hash (or (denote-sync--get-sync-hash file backend) ""))
          (stored-edited (or (denote-sync--get-edited file backend) ""))
@@ -758,6 +763,7 @@ save as the sync hash and edited time."
   (unless (denote-sync-tracked-p file backend)
     (user-error "File is not tracked by backend %s: %s"
                 (denote-sync-backend-name backend) file))
+  (denote-sync--ensure-backend-loaded backend)
   (let* ((id (denote-sync--get-id file backend))
          (stored-hash (or (denote-sync--get-sync-hash file backend) ""))
          (stored-edited (or (denote-sync--get-edited file backend) ""))
@@ -777,6 +783,7 @@ save as the sync hash and edited time."
 
 (defun denote-sync--build-conflict-buffers (file backend id)
   "Return plist of conflict buffers (:local, :remote, :ancestor) for FILE."
+  (denote-sync--ensure-backend-loaded backend)
   (let* ((bname (denote-sync-backend-name backend))
          (local-content (car (denote-sync--export-markdown file backend)))
          (remote-result (funcall (denote-sync-backend-fetch-remote-fn backend) id t))
@@ -1114,31 +1121,33 @@ overwriting; FORCE (prefix argument) refreshes regardless."
           (let* ((tracked (if target-backend
                               (list target-backend)
                             (denote-sync--tracked-backends file)))
-                 (b (cond
-                     ((= (length tracked) 1) (car tracked))
-                     (noninteractive (car tracked))
-                     (t
-                      (let ((choice (completing-read
-                                     "Refresh backend: "
-                                     (mapcar (lambda (bk) (symbol-name (denote-sync-backend-name bk))) tracked)
-                                     nil t)))
-                        (denote-sync-get-backend (intern choice))))))
+                 (b (denote-sync--ensure-backend-loaded
+                     (cond
+                      ((= (length tracked) 1) (car tracked))
+                      (noninteractive (car tracked))
+                      (t
+                       (let ((choice (completing-read
+                                      "Refresh backend: "
+                                      (mapcar (lambda (bk) (symbol-name (denote-sync-backend-name bk))) tracked)
+                                      nil t)))
+                         (denote-sync-get-backend (intern choice)))))))
                  (id (denote-sync--get-id file b)))
             (denote-sync--refresh-checked file b id force)))
-      (let* ((b (or target-backend
-                    (denote-sync--detect-backend-from-id remote-id)
-                    (let ((registered (denote-sync-registered-backends)))
-                      (cond
-                       ((= (length registered) 1) (car registered))
-                       ((denote-sync--default-backend))
-                       (noninteractive (car registered))
-                       (t
-                        (let ((choice (completing-read
-                                       "Remote backend: "
-                                       (mapcar (lambda (bk) (symbol-name (denote-sync-backend-name bk)))
-                                               registered)
-                                       nil t)))
-                          (denote-sync-get-backend (intern choice))))))))
+      (let* ((b (denote-sync--ensure-backend-loaded
+                 (or target-backend
+                     (denote-sync--detect-backend-from-id remote-id)
+                     (let ((registered (denote-sync-registered-backends)))
+                       (cond
+                        ((= (length registered) 1) (car registered))
+                        ((denote-sync--default-backend))
+                        (noninteractive (car registered))
+                        (t
+                         (let ((choice (completing-read
+                                        "Remote backend: "
+                                        (mapcar (lambda (bk) (symbol-name (denote-sync-backend-name bk)))
+                                                registered)
+                                        nil t)))
+                           (denote-sync-get-backend (intern choice)))))))))
              (id (funcall (denote-sync-backend-extract-id-fn b) remote-id))
              (target (or target-file
                          (when (and file (equal (denote-sync--get-id file b) id))

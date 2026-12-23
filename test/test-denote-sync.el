@@ -339,3 +339,58 @@ Hello world body.
       (should (equal (denote-sync--get-id file b) "r1"))
       (should (equal (denote-sync--get-edited file b) "2026-10-11"))
       (should (equal (denote-sync--get-sync-hash file b) (denote-sync--change-key file b))))))
+
+(ert-deftest test-denote-sync/sync-state-loads-backend-feature ()
+  "A backend struct retrieved from `denote-sync-backends' loads its feature
+before invoking `fetch-remote-fn'."
+  (let* ((file (test-denote-sync--change-key-note "Body text"))
+         (loaded nil)
+         (b (denote-sync-backend-create
+             :name 'lazy-fake
+             :frontmatter-prefix "lazy"
+             :feature 'test-denote-sync--lazy-feature
+             :fetch-remote-fn #'test-denote-sync--lazy-fetch)))
+    (denote-sync-frontmatter-set file "sync-lazy-id" "id-1")
+    (cl-letf (((symbol-function 'require)
+               (lambda (feature &rest _)
+                 (when (eq feature 'test-denote-sync--lazy-feature)
+                   (setq loaded t)
+                   (fset 'test-denote-sync--lazy-fetch
+                         (lambda (_id _body-p) '(:edited-time "2026-10-12")))))))
+      (unwind-protect
+          (progn
+            (fmakunbound 'test-denote-sync--lazy-fetch)
+            (should (memq (denote-sync--sync-state file b)
+                          '(unchanged local-only remote-only both-changed)))
+            (should loaded))
+        (fmakunbound 'test-denote-sync--lazy-fetch)))))
+
+(ert-deftest test-denote-sync/pull-loads-tracked-backend-feature ()
+  "`denote-sync-pull' loads a single tracked backend's feature before sync."
+  (let* ((file (test-denote-sync--change-key-note "Body text"))
+         (loaded nil)
+         (b (denote-sync-backend-create
+             :name 'lazy-pull
+             :frontmatter-prefix "lazy"
+             :feature 'test-denote-sync--lazy-pull-feature
+             :fetch-remote-fn #'test-denote-sync--lazy-pull-fetch
+             :refresh-fn #'test-denote-sync--lazy-pull-refresh))
+         (denote-sync-backends (list (cons 'lazy-pull b))))
+    (denote-sync-frontmatter-set file "sync-lazy-id" "id-2")
+    (denote-sync-frontmatter-set file "sync-lazy-sync-hash" (denote-sync--change-key file b))
+    (cl-letf (((symbol-function 'require)
+               (lambda (feature &rest _)
+                 (when (eq feature 'test-denote-sync--lazy-pull-feature)
+                   (setq loaded t)
+                   (fset 'test-denote-sync--lazy-pull-fetch
+                         (lambda (_id _body-p) '(:edited-time "2026-10-12")))
+                   (fset 'test-denote-sync--lazy-pull-refresh
+                         (lambda (&rest _) nil))))))
+      (unwind-protect
+          (progn
+            (fmakunbound 'test-denote-sync--lazy-pull-fetch)
+            (fmakunbound 'test-denote-sync--lazy-pull-refresh)
+            (denote-sync-pull nil file)
+            (should loaded))
+        (fmakunbound 'test-denote-sync--lazy-pull-fetch)
+        (fmakunbound 'test-denote-sync--lazy-pull-refresh)))))
