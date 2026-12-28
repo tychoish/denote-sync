@@ -42,6 +42,17 @@ Installation needs network access, git and a C compiler."
                      "split_parser" "tree-sitter-markdown-inline/src"))
   "`treesit-language-source-alist' entries for the Markdown grammars.")
 
+(defun mdwn--block-grammar-compatible-p ()
+  "Return non-nil when the `markdown' grammar is the split-parser one.
+Other grammars register the same name with different node types, which
+would make conversion silently drop content."
+  (with-temp-buffer
+    (insert "# x\n")
+    (equal (treesit-node-type
+            (treesit-node-child
+             (treesit-parser-root-node (treesit-parser-create 'markdown)) 0))
+           "section")))
+
 (defun mdwn--ensure-grammars ()
   "Make sure the Markdown grammars are usable, or signal a `user-error'."
   (unless (and (fboundp 'treesit-available-p) (treesit-available-p))
@@ -56,7 +67,10 @@ Installation needs network access, git and a C compiler."
           (user-error "mdwn: tree-sitter grammar `%s' is not installed; run `M-x treesit-install-language-grammar' or set `mdwn-install-grammars'"
                       lang))
         (unless (treesit-language-available-p lang)
-          (user-error "mdwn: installing the `%s' grammar failed" lang))))))
+          (user-error "mdwn: installing the `%s' grammar failed" lang)))))
+  (unless (mdwn--block-grammar-compatible-p)
+    (user-error "mdwn: incompatible `markdown' tree-sitter grammar; install the tree-sitter-grammars split parser (check `%stree-sitter' for a stale library)"
+                (abbreviate-file-name user-emacs-directory))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Inline content

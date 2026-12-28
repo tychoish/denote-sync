@@ -63,5 +63,9 @@
       (should (equal (sort (mapcar #'symbol-name installed) #'string<)
                      '("markdown" "markdown-inline"))))))
 
+(ert-deftest test-mdwn/incompatible-grammar-signals ()
+  (cl-letf (((symbol-function 'mdwn--block-grammar-compatible-p) #'ignore))
+    (should-error (mdwn-to-org "text\n") :type 'user-error)))
+
 (provide 'test-mdwn)
 ;;; test-mdwn.el ends here
