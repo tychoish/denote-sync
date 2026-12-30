@@ -37,7 +37,7 @@
 
 (defun denote-sync-bootstrap-check-gog ()
   "Check whether `gog' executable is available in `exec-path'.
-Returns the executable path, or signals a user-error with installation instructions."
+Returns the executable path, or signals a `user-error' with install help."
   (let ((path (executable-find denote-sync-gdocs-gog-executable)))
     (unless path
       (user-error

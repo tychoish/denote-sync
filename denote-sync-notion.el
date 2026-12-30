@@ -190,7 +190,7 @@ Calls (CALLBACK ERROR RESULT)."
 Only keys present in the new page's schema are applied.")
 
 (defun denote-sync-notion--export-properties (file)
-  "Return FILE's `sync-notion-properties' front-matter value, parsed but unresolved."
+  "Return FILE's parsed, unresolved `sync-notion-properties' front-matter."
   (when-let* ((raw (denote-sync-frontmatter-get file (denote-sync--prop-key "notion" "properties")))
               (raw (and (not (string-empty-p raw)) raw)))
     (json-parse-string raw :object-type 'alist :array-type 'list)))

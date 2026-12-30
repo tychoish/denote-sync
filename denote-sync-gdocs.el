@@ -35,7 +35,7 @@
 (defcustom denote-sync-gdocs-default-account nil
   "Default Google account (email address) for `denote-sync-gdocs'.
 Used when creating documents if no account is specified by parent, and
-as a fallback when syncing notes without a `sync-gdoc-account' front-matter property.
+as a fallback when syncing notes without a `sync-gdoc-account' property.
 If nil, `gog' uses its own default account."
   :type '(choice (const :tag "None (use gog default)" nil)
                  (string :tag "Email address"))
